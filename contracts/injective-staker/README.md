@@ -24,6 +24,7 @@ The price of TruINJ (aka the share price) is function of the total staked across
 **Notes:**
 Validators can be disabled by the admin account but not deleted.
 Users cannot stake to a disabled validator, but stake already on it can still be unstaked, and `CompoundRewards` still restakes that validator's own rewards into it.
+`Redelegate` requires both the source and the destination validator to be enabled, so stake cannot be moved to or from a disabled validator until it is re-enabled.
 
 ## Known Cosmos unbonding-entry limit (`max_entries = 7`)
 
