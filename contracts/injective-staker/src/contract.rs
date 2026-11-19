@@ -1309,7 +1309,7 @@ fn internal_unstake(
         ContractError::InsufficientValidatorFunds
     );
 
-    // when unstaking, all accrued rewards are moved into the validator.
+    // when unstaking, all accrued rewards are moved into the contract.
     // We discount the excess unstaked amount from the rewards because it belongs to the user performing this unstake operation.
     CONTRACT_REWARDS.update(deps.storage, |mut rewards| -> Result<_, ContractError> {
         rewards = rewards + Uint128::from(validator_total_rewards)
