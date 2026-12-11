@@ -541,8 +541,10 @@ pub mod execute {
         ))
     }
 
-    /// Disables a previously enabled validator. Disabled validators cannot be staked to but stake already on the validator can be
-    /// unstaked and withdrawn as normal.
+    /// Disables a previously enabled validator.
+    ///
+    /// Users cannot stake to a disabled validator, but stake already on the validator can be unstaked and withdrawn as
+    /// normal, and `CompoundRewards` still restakes the validator's own rewards into it.
     pub fn disable_validator(
         deps: DepsMut,
         sender: Addr,
@@ -1212,6 +1214,14 @@ fn internal_stake(
 }
 
 /// Unstakes a given amount of INJ from a specific validator.
+///
+/// The whole unstake is sourced from this one validator. A user may unstake an amount of INJ exceeding their current
+/// stake on the validator, up to: validator_total_staked + validator_total_rewards + contract_rewards.
+/// If the unstake amount requested exceeds the stake available on the validator, the contract will unstake all available
+/// funds on the validator, and cover the difference using the validator’s staking rewards (validator_total_rewards), which
+/// are transferred directly to the staker, and the staking rewards held in the contract (contract_rewards).
+/// The reasoning behind this, is so that if there is a sole user, they should be able to withdraw their max_withdraw amount
+/// in one transaction. Larger amounts fail with `InsufficientValidatorFunds` and must be split across validators.
 fn internal_unstake(
     mut deps: DepsMut,
     env: Env,
@@ -1282,12 +1292,7 @@ fn internal_unstake(
         })
         .unwrap_or((0, 0));
 
-    // A user may unstake an amount of INJ exceeding their current stake on the validator, up to:
-    // validator_total_staked + validator_total_rewards + contract_rewards.
-    // If the unstake amount requested exceeds the stake available on the validator, the contract will unstake all available funds on the validator,
-    // and cover the difference using the validator’s staking rewards (validator_total_rewards), which are transferred directly to the staker,
-    // and the staking rewards held in the contract (contract_rewards).
-    // The reasoning behind this, is so that if there is a sole user, they should be able to withdraw their max_withdraw amount in one transaction.
+    // cap the undelegation at the validator's stake; the excess is covered by rewards (see the doc comment above)
     let mut actual_amount_to_unstake = assets_to_unstake;
     let mut excess_unstaked_amount = 0;
     if actual_amount_to_unstake > validator_total_staked {
@@ -1304,7 +1309,7 @@ fn internal_unstake(
         ContractError::InsufficientValidatorFunds
     );
 
-    // when unstaking, all accrued rewards are moved into the validator.
+    // when unstaking, all accrued rewards are moved into the contract.
     // We discount the excess unstaked amount from the rewards because it belongs to the user performing this unstake operation.
     CONTRACT_REWARDS.update(deps.storage, |mut rewards| -> Result<_, ContractError> {
         rewards = rewards + Uint128::from(validator_total_rewards)
